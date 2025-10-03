@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Height Map Generator with Color</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #27292B;
+            color: white;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+        
+        .subtitle {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+        
+        .content {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        @media (min-width: 768px) {
+            .content {
+                flex-direction: row;
+            }
+            
+            .controls {
+                flex: 1;
+            }
+            
+            .viewer {
+                flex: 2;
+            }
+        }
+        
+        .panel {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+        
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        .upload-area {
+            border: 2px dashed rgba(255, 255, 255, 0.5);
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .upload-area:hover {
+            border-color: rgba(255, 255, 255, 0.8);
+            background: rgba(255, 255, 255, 0.1);
+        }
+        
+        .upload-icon {
+            font-size: 3rem;
+            margin-bottom: 10px;
+        }
+        
+        .slider-container {
+            margin: 15px 0;
+        }
+        
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+            height: 10px;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.2);
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #fdbb2d;
+            cursor: pointer;
+        }
+        
+        .button {
+            background: linear-gradient(to right, #fdbb2d, #b21f1f);
+            border: none;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: center;
+            margin-top: 10px;
+        }
+        
+        .button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+        }
+        
+        .button:active {
+            transform: translateY(0);
+        }
+        
+        .viewer {
+            position: relative;
+            height: 500px;
+            overflow: hidden;
+            border-radius: 15px;
+        }
+        
+        #renderCanvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 15px;
+        }
+        
+        .instructions {
+            margin-top: 20px;
+            font-size: 0.9rem;
+            opacity: 0.8;
+            line-height: 1.5;
+        }
+        
+        .loading {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.7);
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            z-index: 10;
+        }
+        
+        .spinner {
+            border: 5px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 5px solid #fdbb2d;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .image-previews {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        
+        .preview {
+            flex: 1;
+            text-align: center;
+        }
+        
+        .preview img {
+            max-width: 100%;
+            border-radius: 8px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+        }
+        
+        .preview-label {
+            margin-top: 5px;
+            font-size: 0.9rem;
+        }
+        
+        .lighting-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        .light-control {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        
+        .light-label {
+            font-size: 0.9rem;
+            opacity: 0.9;
+        }
+        
+        .zoom-controls {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        .zoom-button {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            font-size: 1.2rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }
+        
+        .zoom-button:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Flovvnetic map to 3D model software</h1>
+            <p class="subtitle">Upload an image to convert it into a colored 3D terrain model</p>
+        </header>
+        
+        <div class="content">
+            <div class="controls panel">
+                <div class="upload-area" id="uploadArea">
+                    <div class="upload-icon">📁</div>
+                    <h3>Upload Image</h3>
+                    <p>Click or tap here to select an image file</p>
+                    <input type="file" id="fileInput" accept="image/*" style="display: none;">
+                </div>
+                
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Height Scale:</span>
+                        <span id="heightValue">1.0</span>
+                    </div>
+                    <input type="range" id="heightScale" min="0.1" max="3.0" step="0.1" value="1.0">
+                </div>
+                
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Resolution:</span>
+                        <span id="resolutionValue">64</span>
+                    </div>
+                    <input type="range" id="resolution" min="16" max="1500" step="16" value="64">
+                </div>
+                
+                <div class="slider-container">
+                    <div class="slider-label">
+                        <span>Smoothness:</span>
+                        <span id="smoothnessValue">0.5</span>
+                    </div>
+                    <input type="range" id="smoothness" min="0" max="10" step="0.1" value="0.5">
+                </div>
+                
+                <div class="lighting-controls">
+                    <div class="light-control">
+                        <div class="light-label">Ambient Light</div>
+                        <input type="range" id="ambientLight" min="0" max="1" step="0.1" value="0.6">
+                    </div>
+                    <div class="light-control">
+                        <div class="light-label">Directional Light</div>
+                        <input type="range" id="directionalLight" min="0" max="1" step="0.1" value="0.8">
+                    </div>
+                </div>
+                
+                <button class="button" id="generateBtn">Generate 3D Model</button>
+                
+                <div class="zoom-controls">
+                    <button class="zoom-button" id="zoomInBtn">+</button>
+                    <button class="zoom-button" id="zoomOutBtn">-</button>
+                    <button class="zoom-button" id="resetViewBtn">⟲</button>
+                </div>
+                
+                <div class="instructions">
+                    <p><strong>How it works:</strong></p>
+                    <p>1. Upload an image (color images are preserved)</p>
+                    <p>2. Adjust the parameters to your liking</p>
+                    <p>3. Click "Generate 3D Model"</p>
+                    <p>4. Use touch/mouse to rotate and zoom the 3D model</p>
+                    <p>5. Use +/- buttons to zoom in/out or reset view</p>
+                </div>
+                
+                <div class="image-previews">
+                    <div class="preview">
+                        <div class="preview-label">Original Image</div>
+                        <canvas id="originalCanvas" width="200" height="150"></canvas>
+                    </div>
+                    <div class="preview">
+                        <div class="preview-label">Height Map</div>
+                        <canvas id="heightMapCanvas" width="200" height="150"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="viewer panel">
+                <div class="loading" id="loadingIndicator">
+                    <div class="spinner"></div>
+                    <p>Generating 3D Model...</p>
+                </div>
+                <canvas id="renderCanvas"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let scene, camera, renderer, mesh;
+        let originalImage = null;
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let rotation = { x: 0, y: 0 };
+        let zoom = 5;
+        let ambientLight, directionalLight;
+
+        // Initialize the application
+        function init() {
+            // Set up event listeners
+            document.getElementById('uploadArea').addEventListener('click', () => {
+                document.getElementById('fileInput').click();
+            });
+            
+            document.getElementById('fileInput').addEventListener('change', handleImageUpload);
+            document.getElementById('generateBtn').addEventListener('click', generate3DModel);
+            
+            // Set up slider event listeners
+            document.getElementById('heightScale').addEventListener('input', updateHeightValue);
+            document.getElementById('resolution').addEventListener('input', updateResolutionValue);
+            document.getElementById('smoothness').addEventListener('input', updateSmoothnessValue);
+            document.getElementById('ambientLight').addEventListener('input', updateLighting);
+            document.getElementById('directionalLight').addEventListener('input', updateLighting);
+            
+            // Set up zoom controls
+            document.getElementById('zoomInBtn').addEventListener('click', () => zoomCamera(0.8));
+            document.getElementById('zoomOutBtn').addEventListener('click', () => zoomCamera(1.25));
+            document.getElementById('resetViewBtn').addEventListener('click', resetView);
+            
+            // Initialize Three.js scene
+            initThreeJS();
+            
+            // Set initial values
+            updateHeightValue();
+            updateResolutionValue();
+            updateSmoothnessValue();
+        }
+
+        // Initialize Three.js
+        function initThreeJS() {
+            const canvas = document.getElementById('renderCanvas');
+            
+            // Create scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1a2a6c);
+            
+            // Create camera
+            camera = new THREE.PerspectiveCamera(75, canvas.clientWidth / canvas.clientHeight, 0.1, 1000);
+            updateCameraPosition();
+            
+            // Create renderer
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+            renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+            
+            // Add comprehensive lighting
+            setupLighting();
+            
+            // Add initial placeholder geometry
+            const geometry = new THREE.PlaneGeometry(5, 5, 10, 10);
+            const material = new THREE.MeshPhongMaterial({ 
+                color: 0xfdbb2d,
+                wireframe: true,
+                side: THREE.DoubleSide
+            });
+            mesh = new THREE.Mesh(geometry, material);
+            mesh.rotation.x = -Math.PI / 2;
+            scene.add(mesh);
+            
+            // Add orbit controls for desktop
+            setupOrbitControls();
+            
+            // Start animation loop
+            animate();
+        }
+
+        // Update camera position based on rotation and zoom
+        function updateCameraPosition() {
+            camera.position.x = zoom * Math.sin(rotation.y) * Math.cos(rotation.x);
+            camera.position.y = zoom * Math.sin(rotation.x);
+            camera.position.z = zoom * Math.cos(rotation.y) * Math.cos(rotation.x);
+            camera.lookAt(scene.position);
+        }
+
+        // Set up comprehensive lighting from all directions
+        function setupLighting() {
+            // Ambient light - fills all directions equally
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            
+            // Main directional light - simulates sunlight
+            directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(1, 1, 1);
+            scene.add(directionalLight);
+            
+            // Additional directional lights to illuminate from multiple angles
+            const directionalLight2 = new THREE.DirectionalLight(0xffffff, 0.4);
+            directionalLight2.position.set(-1, 0.5, -1);
+            scene.add(directionalLight2);
+            
+            const directionalLight3 = new THREE.DirectionalLight(0xffffff, 0.3);
+            directionalLight3.position.set(0, -1, 0.5);
+            scene.add(directionalLight3);
+            
+            // Hemisphere light - for more natural outdoor lighting
+            const hemisphereLight = new THREE.HemisphereLight(0x87CEEB, 0x8B4513, 0.4);
+            scene.add(hemisphereLight);
+        }
+
+        // Update lighting based on UI controls
+        function updateLighting() {
+            const ambientIntensity = parseFloat(document.getElementById('ambientLight').value);
+            const directionalIntensity = parseFloat(document.getElementById('directionalLight').value);
+            
+            ambientLight.intensity = ambientIntensity;
+            directionalLight.intensity = directionalIntensity;
+        }
+
+        // Set up orbit controls for desktop and touch for mobile
+        function setupOrbitControls() {
+            const canvas = document.getElementById('renderCanvas');
+            
+            // Mouse/touch events for rotation
+            canvas.addEventListener('mousedown', onMouseDown);
+            canvas.addEventListener('mousemove', onMouseMove);
+            canvas.addEventListener('mouseup', onMouseUp);
+            canvas.addEventListener('wheel', onMouseWheel);
+            
+            // Touch events for mobile
+            canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+            canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+            canvas.addEventListener('touchend', onTouchEnd);
+        }
+
+        // Handle image upload
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    originalImage = img;
+                    displayOriginalImage(img);
+                    generateHeightMap(img);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Display original image in preview
+        function displayOriginalImage(img) {
+            const canvas = document.getElementById('originalCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Calculate dimensions to fit canvas while maintaining aspect ratio
+            const aspectRatio = img.width / img.height;
+            let drawWidth = canvas.width;
+            let drawHeight = canvas.height;
+            
+            if (aspectRatio > 1) {
+                drawHeight = drawWidth / aspectRatio;
+            } else {
+                drawWidth = drawHeight * aspectRatio;
+            }
+            
+            const x = (canvas.width - drawWidth) / 2;
+            const y = (canvas.height - drawHeight) / 2;
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, x, y, drawWidth, drawHeight);
+        }
+
+        // Generate height map from image (preserving color for visualization)
+        function generateHeightMap(img) {
+            const canvas = document.getElementById('heightMapCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Calculate dimensions to fit canvas while maintaining aspect ratio
+            const aspectRatio = img.width / img.height;
+            let drawWidth = canvas.width;
+            let drawHeight = canvas.height;
+            
+            if (aspectRatio > 1) {
+                drawHeight = drawWidth / aspectRatio;
+            } else {
+                drawWidth = drawHeight * aspectRatio;
+            }
+            
+            const x = (canvas.width - drawWidth) / 2;
+            const y = (canvas.height - drawHeight) / 2;
+            
+            // Draw the image (preserving color)
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, x, y, drawWidth, drawHeight);
+        }
+
+        // Generate 3D model from height map
+        function generate3DModel() {
+            if (!originalImage) {
+                alert('Please upload an image first.');
+                return;
+            }
+            
+            showLoading(true);
+            
+            // Use setTimeout to allow the UI to update before the heavy processing
+            setTimeout(() => {
+                const heightScale = parseFloat(document.getElementById('heightScale').value);
+                const resolution = parseInt(document.getElementById('resolution').value);
+                const smoothness = parseFloat(document.getElementById('smoothness').value);
+                
+                // Create a temporary canvas to process the image
+                const tempCanvas = document.createElement('canvas');
+                const tempCtx = tempCanvas.getContext('2d');
+                
+                // Set canvas dimensions based on resolution
+                tempCanvas.width = resolution;
+                tempCanvas.height = Math.floor(resolution * (originalImage.height / originalImage.width));
+                
+                // Draw and process the image
+                tempCtx.drawImage(originalImage, 0, 0, tempCanvas.width, tempCanvas.height);
+                const imageData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+                const data = imageData.data;
+                
+                // Extract height data and color data
+                const heights = [];
+                const colors = [];
+                
+                for (let i = 0; i < data.length; i += 4) {
+                    // Use the brightness as height (0-255)
+                    const height = (data[i] + data[i + 1] + data[i + 2]) / 3;
+                    heights.push(height / 255 * heightScale);
+                    
+                    // Store color information (normalized to 0-1)
+                    colors.push(
+                        data[i] / 255,     // R
+                        data[i + 1] / 255, // G
+                        data[i + 2] / 255  // B
+                    );
+                }
+                
+                // Apply smoothing if needed
+                if (smoothness > 0) {
+                    applySmoothing(heights, tempCanvas.width, tempCanvas.height, smoothness);
+                }
+                
+                // Create geometry from height data with colors
+                createHeightMapGeometry(heights, colors, tempCanvas.width, tempCanvas.height);
+                
+                showLoading(false);
+            }, 100);
+        }
+
+        // Apply smoothing to height data
+        function applySmoothing(heights, width, height, strength) {
+            const result = [...heights];
+            const radius = 1;
+            const sigma = strength * 2;
+            
+            // Generate Gaussian kernel
+            const kernelSize = radius * 2 + 1;
+            const kernel = [];
+            let kernelSum = 0;
+            
+            for (let y = -radius; y <= radius; y++) {
+                for (let x = -radius; x <= radius; x++) {
+                    const value = Math.exp(-(x*x + y*y) / (2 * sigma * sigma));
+                    kernel.push(value);
+                    kernelSum += value;
+                }
+            }
+            
+            // Normalize kernel
+            for (let i = 0; i < kernel.length; i++) {
+                kernel[i] /= kernelSum;
+            }
+            
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    let sum = 0;
+                    let kernelIndex = 0;
+                    
+                    for (let dy = -radius; dy <= radius; dy++) {
+                        for (let dx = -radius; dx <= radius; dx++) {
+                            const ny = y + dy;
+                            const nx = x + dx;
+                            
+                            if (ny >= 0 && ny < height && nx >= 0 && nx < width) {
+                                sum += heights[ny * width + nx] * kernel[kernelIndex];
+                            }
+                            kernelIndex++;
+                        }
+                    }
+                    
+                    const original = heights[y * width + x];
+                    result[y * width + x] = original * (1 - strength) + sum * strength;
+                }
+            }
+            
+            // Copy result back to heights array
+            for (let i = 0; i < heights.length; i++) {
+                heights[i] = result[i];
+            }
+        }
+
+        // Create geometry from height data with colors
+        function createHeightMapGeometry(heights, colors, width, height) {
+            // Remove existing mesh from scene
+            if (mesh) {
+                scene.remove(mesh);
+            }
+            
+            // Create plane geometry
+            const geometry = new THREE.PlaneGeometry(5, 5 * (height / width), width - 1, height - 1);
+            const positions = geometry.attributes.position.array;
+            
+            // Apply height data to vertices
+            for (let i = 0, j = 0; i < positions.length; i += 3, j++) {
+                if (j < heights.length) {
+                    positions[i + 2] = heights[j]; // Set Z coordinate based on height
+                }
+            }
+            
+            // Update geometry
+            geometry.attributes.position.needsUpdate = true;
+            
+            // Create color attribute for the geometry
+            const colorArray = new Float32Array(positions.length);
+            for (let i = 0, j = 0; i < positions.length; i += 3, j++) {
+                if (j < heights.length) {
+                    // Use the stored color data
+                    colorArray[i] = colors[j * 3];       // R
+                    colorArray[i + 1] = colors[j * 3 + 1]; // G
+                    colorArray[i + 2] = colors[j * 3 + 2]; // B
+                }
+            }
+            
+            geometry.setAttribute('color', new THREE.BufferAttribute(colorArray, 3));
+            geometry.computeVertexNormals();
+            
+            // Create material that uses vertex colors
+            const material = new THREE.MeshPhongMaterial({
+                vertexColors: true,
+                flatShading: false,
+                shininess: 30,
+                side: THREE.DoubleSide
+            });
+            
+            // Create mesh and add to scene
+            mesh = new THREE.Mesh(geometry, material);
+            mesh.rotation.x = -Math.PI / 2;
+            scene.add(mesh);
+            
+            // Reset rotation and zoom
+            resetView();
+        }
+
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            updateCameraPosition();
+            renderer.render(scene, camera);
+        }
+
+        // Mouse event handlers
+        function onMouseDown(event) {
+            isDragging = true;
+            previousMousePosition = {
+                x: event.clientX,
+                y: event.clientY
+            };
+        }
+
+        function onMouseMove(event) {
+            if (!isDragging) return;
+            
+            const deltaX = event.clientX - previousMousePosition.x;
+            const deltaY = event.clientY - previousMousePosition.y;
+            
+            rotation.y += deltaX * 0.01;
+            rotation.x += deltaY * 0.01;
+            
+            previousMousePosition = {
+                x: event.clientX,
+                y: event.clientY
+            };
+        }
+
+        function onMouseUp() {
+            isDragging = false;
+        }
+
+        function onMouseWheel(event) {
+            event.preventDefault();
+            const zoomFactor = event.deltaY > 0 ? 1.25 : 0.8;
+            zoomCamera(zoomFactor);
+        }
+
+        // Touch event handlers
+        function onTouchStart(event) {
+            event.preventDefault();
+            if (event.touches.length === 1) {
+                isDragging = true;
+                previousMousePosition = {
+                    x: event.touches[0].clientX,
+                    y: event.touches[0].clientY
+                };
+            } else if (event.touches.length === 2) {
+                // Handle pinch-to-zoom for touch devices
+                isDragging = false;
+                const touch1 = event.touches[0];
+                const touch2 = event.touches[1];
+                previousMousePosition = {
+                    x: (touch1.clientX + touch2.clientX) / 2,
+                    y: (touch1.clientY + touch2.clientY) / 2,
+                    distance: Math.hypot(
+                        touch2.clientX - touch1.clientX,
+                        touch2.clientY - touch1.clientY
+                    )
+                };
+            }
+        }
+
+        function onTouchMove(event) {
+            event.preventDefault();
+            
+            if (event.touches.length === 1 && isDragging) {
+                const deltaX = event.touches[0].clientX - previousMousePosition.x;
+                const deltaY = event.touches[0].clientY - previousMousePosition.y;
+                
+                rotation.y += deltaX * 0.01;
+                rotation.x += deltaY * 0.01;
+                
+                previousMousePosition = {
+                    x: event.touches[0].clientX,
+                    y: event.touches[0].clientY
+                };
+            } else if (event.touches.length === 2) {
+                // Handle pinch-to-zoom
+                const touch1 = event.touches[0];
+                const touch2 = event.touches[1];
+                const currentDistance = Math.hypot(
+                    touch2.clientX - touch1.clientX,
+                    touch2.clientY - touch1.clientY
+                );
+                
+                const zoomFactor = previousMousePosition.distance / currentDistance;
+                zoomCamera(zoomFactor);
+                
+                previousMousePosition = {
+                    x: (touch1.clientX + touch2.clientX) / 2,
+                    y: (touch1.clientY + touch2.clientY) / 2,
+                    distance: currentDistance
+                };
+            }
+        }
+
+        function onTouchEnd() {
+            isDragging = false;
+        }
+
+        // Zoom camera function - FIXED
+        function zoomCamera(factor) {
+            zoom *= factor;
+            zoom = Math.max(1, Math.min(50, zoom));
+            updateCameraPosition();
+        }
+
+        // Reset view to initial position
+        function resetView() {
+            rotation.x = 0;
+            rotation.y = 0;
+            zoom = 5;
+            updateCameraPosition();
+        }
+
+        // UI update functions
+        function updateHeightValue() {
+            document.getElementById('heightValue').textContent = 
+                document.getElementById('heightScale').value;
+        }
+
+        function updateResolutionValue() {
+            document.getElementById('resolutionValue').textContent = 
+                document.getElementById('resolution').value;
+        }
+
+        function updateSmoothnessValue() {
+            document.getElementById('smoothnessValue').textContent = 
+                document.getElementById('smoothness').value;
+        }
+
+        function showLoading(show) {
+            document.getElementById('loadingIndicator').style.display = 
+                show ? 'block' : 'none';
+        }
+
+        // Handle window resize
+        window.addEventListener('resize', function() {
+            const canvas = document.getElementById('renderCanvas');
+            camera.aspect = canvas.clientWidth / canvas.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+        });
+
+        // Initialize the application when the page loads
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
